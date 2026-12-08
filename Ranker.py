@@ -1,13 +1,10 @@
 """
-Vibe Ranker - Merge Sort visualiser (CISC 121 project).
+Playlist Ranker 
+Jacob Linhares
+08/12/2026
 
-Problem : rank songs by a "vibe score" computed from energy, danceability
-          and happiness (all rated 0-10 by the user).
-Algorithm: Merge Sort (written by hand - no sorted()/list.sort()).
-UI       : Gradio. Step through (or auto-play) every split and merge.
 """
 import html
-import os
 import random
 
 MAX_SONGS = 40  # keeps the animation readable
@@ -286,5 +283,5 @@ def build_ui():
 
 
 if __name__ == "__main__":
-    build_ui().launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)))
+    build_ui().launch(server_name="0.0.0.0")
 
