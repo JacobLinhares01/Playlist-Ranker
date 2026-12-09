@@ -3,10 +3,8 @@ Playlist Ranker
 Jacob Linhares
 08/12/2026
 
-Problem  : rank songs by a "vibe score" computed from energy, intensity
-           and mood (all rated 0-10 by the user).
-Algorithm: Merge Sort (written by hand - no sorted()/list.sort()).
-UI       : Gradio. Step through (or auto-play) every split and merge.
+This program ranks songs/playlists that are entered base on either one of the preset given or a custom one from the user based on how cloase each song is to the
+given preset
 """
 import html
 import random
