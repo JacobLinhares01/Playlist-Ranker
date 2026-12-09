@@ -1,24 +1,31 @@
 """
-Playlist Ranker 
+Playlist Ranker
 Jacob Linhares
 08/12/2026
 
+Problem  : rank songs by a "vibe score" computed from energy, intensity
+           and mood (all rated 0-10 by the user).
+Algorithm: Merge Sort (written by hand - no sorted()/list.sort()).
+UI       : Gradio. Step through (or auto-play) every split and merge.
 """
 import html
 import random
 
-MAX_SONGS = 40  # keeps the animation readable
+MAX_SONGS = 50  # keeps the animation readable
 
-# Preset weights: (energy, danceability, happiness)
+# Presets: (energy, intensity, mood) weights
+# energy    (1 = boring;  10 = energetic)
+# intensity (1 = calm;    10 = intense)
+# mood      (1 = emotional/sad; 10 = joyful/happy)
 PRESETS = {
-    "Party 🎉": (8, 10, 6),
+    "Party 🎉": (8, 10, 10),
     "Chill 🌙": (2, 4, 7),
     "Workout 💪": (10, 6, 5),
     "Focus 🎧": (3, 2, 5),
     "Custom": None,
 }
 
-SAMPLE = """Blinding Lights, 8, 7, 6
+Example = """Blinding Lights, 8, 7, 6
 Weightless, 1, 2, 5
 Levitating, 7, 9, 8
 Mr. Brightside, 9, 6, 5
@@ -43,7 +50,7 @@ ROLE_COLOURS = {
 # Input handling
 # ----------------------------------------------------------------------
 def parse_songs(text):
-    """Turn 'title, energy, danceability, happiness' lines into dicts.
+    """Turn 'title, energy, intensity, mood' lines into dicts.
     Returns (songs, error_message). error_message is '' when input is valid."""
     songs, errors = [], []
     for n, line in enumerate((text or "").splitlines(), start=1):
@@ -53,23 +60,23 @@ def parse_songs(text):
         parts = [p.strip() for p in line.split(",")]
         if len(parts) != 4:
             errors.append(f"Line {n}: expected 4 comma-separated values "
-                          f"(title, energy, danceability, happiness).")
+                          f"(title, energy, intensity, mood).")
             continue
         title = parts[0]
         if not title:
             errors.append(f"Line {n}: the song title is empty.")
             continue
         try:
-            e, d, h = (float(p) for p in parts[1:])
+            e, i, m = (float(p) for p in parts[1:])
         except ValueError:
             if n == 1:  # allow an optional header row
                 continue
-            errors.append(f"Line {n}: energy, danceability and happiness must be numbers.")
+            errors.append(f"Line {n}: energy, intensity and mood must be numbers.")
             continue
-        if not all(0 <= v <= 10 for v in (e, d, h)):
+        if not all(0 <= v <= 10 for v in (e, i, m)):
             errors.append(f"Line {n}: ratings must be between 0 and 10.")
             continue
-        songs.append({"title": title, "energy": e, "dance": d, "happy": h})
+        songs.append({"title": title, "energy": e, "intensity": i, "mood": m})
     if not errors and not songs:
         errors.append("Please enter at least one song.")
     if not errors and len(songs) > MAX_SONGS:
@@ -79,9 +86,9 @@ def parse_songs(text):
 
 def vibe_score(song, weights):
     """Weighted average of the three ratings, scaled to 0-100."""
-    we, wd, wh = weights
-    total = we + wd + wh
-    raw = we * song["energy"] + wd * song["dance"] + wh * song["happy"]
+    we, wi, wm = weights
+    total = we + wi + wm
+    raw = we * song["energy"] + wi * song["intensity"] + wm * song["mood"]
     return round(100 * raw / (10 * total), 1)
 
 
@@ -192,13 +199,13 @@ def random_playlist(count):
 def build_ui():
     import gradio as gr
 
-    def run(text, we, wd, wh, top_n):
+    def run(text, we, wi, wm, top_n):
         none_out = [[], "", "", gr.update(maximum=1, value=0, interactive=False), "", [], gr.update(active=False)]
         songs, err = parse_songs(text)
         if err:
             none_out[1] = f"⚠️ **Please fix your input:**\n\n{err}"
             return none_out
-        weights = (we, wd, wh)
+        weights = (we, wi, wm)
         if sum(weights) == 0:
             none_out[1] = "⚠️ At least one weight must be above 0."
             return none_out
@@ -208,11 +215,11 @@ def build_ui():
         top_n = min(int(top_n), len(ranked))
         status = (f"✅ Sorted **{len(ranked)}** songs with **{comps}** comparisons "
                   f"and **{len(frames)}** steps. Use the slider or ▶ Play to watch.\n\n"
-                  f"*Vibe score = (energy×{we} + danceability×{wd} + happiness×{wh}) "
-                  f"÷ ({we}+{wd}+{wh}+) scaled to 0-100.*")
+                  f"*Vibe score = (energy×{we} + intensity×{wi} + mood×{wm}) "
+                  f"÷ ({we}+{wi}+{wm}) scaled to 0-100.*")
         top_md = "### 🏆 Top " + str(top_n) + "\n" + "\n".join(
             f"{i}. **{s['title']}** - {s['score']}" for i, s in enumerate(ranked[:top_n], 1))
-        table = [[i, s["title"], s["energy"], s["dance"], s["happy"], s["score"]]
+        table = [[i, s["title"], s["energy"], s["intensity"], s["mood"], s["score"]]
                  for i, s in enumerate(ranked, 1)]
         return [frames, status, render_frame(frames[0]),
                 gr.update(minimum=0, maximum=max(1, len(frames) - 1), value=0, interactive=len(frames) > 1),
@@ -235,24 +242,24 @@ def build_ui():
             return gr.update(active=False), 0
         return gr.update(active=True), (0 if step >= len(frames) - 1 else step)
 
-    with gr.Blocks(title="Vibe Ranker - Merge Sort") as demo:
+    with gr.Blocks(title="Playlist Ranker - Merge Sort") as demo:
         gr.Markdown(
-            "# 🎵 Vibe Ranker\nRank songs by a **vibe score** and watch **Merge Sort** do it, step by step.\n\n"
-            "1. Enter songs as `title, energy, danceability, happiness` (ratings 0-10), one per line "
+            "# 🎵 Playlist Ranker\nRank songs by a **vibe score** and watch **Merge Sort** do it, step by step.\n\n"
+            "1. Enter songs as `title, energy, intensity, mood` (ratings 0-10), one per line "
             "(or click *Random playlist*).\n"
             "2. Pick a vibe (or set your own weights) and click **Rank & visualise**.\n"
             "3. Step through the sort with the slider, buttons or ▶ Play.")
         frames_state = gr.State([])
         with gr.Row():
             with gr.Column(scale=1):
-                text = gr.Textbox(value=SAMPLE, lines=10, label="Songs (title, energy, danceability, happiness)")
+                text = gr.Textbox(value=Example, lines=10, label="Songs (title, energy, intensity, mood)")
                 with gr.Row():
                     n_rand = gr.Slider(3, 30, value=10, step=1, label="Random size")
                     rand_btn = gr.Button("🎲 Random playlist")
                 preset = gr.Dropdown(list(PRESETS), value="Party 🎉", label="Vibe preset")
                 we = gr.Slider(0, 10, value=8, step=1, label="Weight: energy")
-                wd = gr.Slider(0, 10, value=10, step=1, label="Weight: danceability")
-                wh = gr.Slider(0, 10, value=6, step=1, label="Weight: happiness")
+                wi = gr.Slider(0, 10, value=10, step=1, label="Weight: intensity")
+                wm = gr.Slider(0, 10, value=10, step=1, label="Weight: mood")
                 top_n = gr.Slider(1, 10, value=3, step=1, label="Show top N")
                 run_btn = gr.Button("Rank & visualise", variant="primary")
             with gr.Column(scale=2):
@@ -265,13 +272,13 @@ def build_ui():
                     pause_btn = gr.Button("⏸ Pause")
                     next_btn = gr.Button("Next ⏭")
                 top_md = gr.Markdown()
-                table = gr.Dataframe(headers=["Rank", "Title", "Energy", "Danceability", "Happiness", "Vibe score"],
+                table = gr.Dataframe(headers=["Rank", "Title", "Energy", "Intensity", "Mood", "Vibe score"],
                                      label="Full ranking", interactive=False)
         timer = gr.Timer(0.8, active=False)
 
         rand_btn.click(random_playlist, n_rand, text)
-        preset.change(apply_preset, preset, [we, wd, wh])
-        run_btn.click(run, [text, we, wd, wh, top_n],
+        preset.change(apply_preset, preset, [we, wi, wm])
+        run_btn.click(run, [text, we, wi, wm, top_n],
                       [frames_state, status, view, step, top_md, table, timer])
         step.change(show, [step, frames_state], view)
         prev_btn.click(lambda s: max(0, s - 1), step, step)
@@ -284,4 +291,3 @@ def build_ui():
 
 if __name__ == "__main__":
     build_ui().launch(server_name="0.0.0.0")
-
